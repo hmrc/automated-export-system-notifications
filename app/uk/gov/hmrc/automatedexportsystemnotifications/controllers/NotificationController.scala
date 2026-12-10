@@ -33,8 +33,10 @@ import uk.gov.hmrc.automatedexportsystemnotifications.models.http.CustomHeaderNa
 import uk.gov.hmrc.automatedexportsystemnotifications.models.requests.{AckBody, IncomingPayload}
 import uk.gov.hmrc.automatedexportsystemnotifications.parsers.EisPayloadXmlParser
 import uk.gov.hmrc.automatedexportsystemnotifications.responses.NotificationsErrorResponse.toErrorResponse
-import uk.gov.hmrc.automatedexportsystemnotifications.services.AesService
+import uk.gov.hmrc.automatedexportsystemnotifications.services.{AesService, AuditingService}
+import uk.gov.hmrc.automatedexportsystemnotifications.utils.NotificationEvent
 import uk.gov.hmrc.automatedexportsystemnotifications.validation.RequiredHeaderValidator
+import uk.gov.hmrc.play.audit.http.connector.AuditResult
 import uk.gov.hmrc.play.bootstrap.backend.controller.BackendController
 
 import java.time.{Clock, OffsetDateTime}
@@ -52,6 +54,7 @@ class NotificationController @Inject() (
   requiredHeadersFilter:                RequiredHeadersFilter,
   requiredAuthorizationFilter:          RequiredAuthorizationFilter[EisBearerTokenConfig],
   aesService:                           AesService,
+  auditingService:                      AuditingService,
   clock:                                Clock
 )(implicit ec: ExecutionContext)
     extends BackendController(cc)
@@ -97,18 +100,26 @@ class NotificationController @Inject() (
       .async { implicit req =>
         val result: EitherT[Future, NotificationsServiceError, Unit] =
           readNotificationXml(req.xml, req.correlationId)
-            .flatMap(payload =>
-              val notification: NotificationPayload = toNotification(payload, req.correlationId)
+            .flatMap { payload =>
+              val notification = toNotification(payload, req.correlationId)
+              val event        = NotificationEvent.from(payload, notification)
 
-              aesService
-                .sendNotification(
-                  correlationId = notification.correlationId,
-                  eori = notification.eori,
-                  mrn = notification.mrn,
-                  status = notification.status,
-                  errors = notification.errors
-                )
-            )
+              auditingService.sendAuditEvent(event).onComplete {
+                case scala.util.Success(AuditResult.Success) => ()
+                case scala.util.Success(result)              =>
+                  logger.warn(s"Notification audit was not sent: $result")
+                case scala.util.Failure(error) =>
+                  logger.error("Notification audit failed", error)
+              }
+
+              aesService.sendNotification(
+                correlationId = notification.correlationId,
+                eori = notification.eori,
+                mrn = notification.mrn,
+                status = notification.status,
+                errors = notification.errors
+              )
+            }
 
         result.fold(
           error => error.toErrorResponse.toResult,
