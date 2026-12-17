@@ -20,16 +20,22 @@ import org.mockito.Mockito.reset
 import org.scalatest.BeforeAndAfterEach
 import org.scalatestplus.mockito.MockitoSugar
 import uk.gov.hmrc.automatedexportsystemnotifications.config.AppConfig
-import uk.gov.hmrc.automatedexportsystemnotifications.services.AesService
+import uk.gov.hmrc.automatedexportsystemnotifications.services.{AesService, AuditingService}
+import uk.gov.hmrc.play.audit.http.connector.AuditConnector
 
 trait AllMocks extends MockitoSugar with BeforeAndAfterEach:
   me: org.scalatest.Suite =>
-  val mockAppConfig: AppConfig  = mock[AppConfig]
-  val mockService:   AesService = mock[AesService]
+  val mockAppConfig:      AppConfig       = mock[AppConfig]
+  val mockService:        AesService      = mock[AesService]
+  val mockAuditService:   AuditingService = mock[AuditingService]
+  val mockAuditConnector: AuditConnector  = mock[AuditConnector]
 
   abstract override protected def beforeEach(): Unit =
     super.beforeEach()
 
     Seq[AnyRef](
-      mockAppConfig
+      mockAppConfig,
+      mockService,
+      mockAuditService,
+      mockAuditConnector
     ).foreach(reset(_))

@@ -19,7 +19,7 @@ package uk.gov.hmrc.automatedexportsystemnotifications.controllers
 import cats.data.EitherT
 import org.apache.pekko.actor.ActorSystem
 import org.apache.pekko.stream.Materializer
-import org.mockito.ArgumentMatchers
+import org.mockito.{ArgumentCaptor, ArgumentMatchers}
 import org.mockito.ArgumentMatchers.any
 import org.mockito.Mockito.*
 import org.scalatest.EitherValues
@@ -33,10 +33,11 @@ import uk.gov.hmrc.automatedexportsystemnotifications.controllers.filters.{Requi
 import uk.gov.hmrc.automatedexportsystemnotifications.errors.AesServiceError
 import uk.gov.hmrc.automatedexportsystemnotifications.helpers.{BaseSpec, XmlOps}
 import uk.gov.hmrc.automatedexportsystemnotifications.models.aesRequest.*
+import uk.gov.hmrc.automatedexportsystemnotifications.utils.NotificationEvent
 import uk.gov.hmrc.http.HeaderCarrier
 
 import java.time.{Clock, Instant, ZoneOffset}
-import scala.concurrent.Future
+import scala.concurrent.{ExecutionContext, Future}
 import scala.xml.{Elem, NodeSeq}
 
 class NotificationControllerSpec extends BaseSpec, EitherValues {
@@ -75,8 +76,10 @@ class NotificationControllerSpec extends BaseSpec, EitherValues {
         requiredHeadersFilter,
         requiredAuthorizationFilter,
         mockService,
+        mockAuditService,
         fixedClock
       )
+
   "NotificationController.notification" - {
 
     "return 204 when parse succeeds and service returns success" in new Setup {
@@ -158,15 +161,6 @@ class NotificationControllerSpec extends BaseSpec, EitherValues {
             </Body>
           </AESDigitalNotification>
 
-      val request =
-        FakeRequest(POST, "/notifications")
-          .withBody(xml)
-          .withHeaders("x-correlation-id" -> "corr-123", "Authorization" -> "Bearer test-token")
-
-      val result = Helpers.call(controller.notification, request)
-
-      status(result) shouldBe NO_CONTENT
-
       when(
         mockService.sendNotification(
           ArgumentMatchers.eq("corr-123"),
@@ -199,6 +193,15 @@ class NotificationControllerSpec extends BaseSpec, EitherValues {
           )
         )(any[HeaderCarrier])
       ).thenReturn(EitherT(Future.successful(Right(()))))
+
+      val request =
+        FakeRequest(POST, "/notifications")
+          .withBody(xml)
+          .withHeaders("x-correlation-id" -> "corr-123", "Authorization" -> "Bearer test-token")
+
+      val result = Helpers.call(controller.notification, request)
+
+      status(result) shouldBe NO_CONTENT
     }
 
     "return 204 when parse succeeds with multiple IE917 XmlErrors and service returns success" in new Setup {
@@ -242,7 +245,7 @@ class NotificationControllerSpec extends BaseSpec, EitherValues {
 
       when(
         mockService.sendNotification(
-          ArgumentMatchers.eq("corr-123"),
+          ArgumentMatchers.eq("f50929c4-39f5-4f33-8172-77a22588d"),
           ArgumentMatchers.eq("GB123456789000"),
           ArgumentMatchers.eq("26GB123456789ABCDE1"),
           ArgumentMatchers.eq(NotificationStatus.Rejected),
@@ -497,5 +500,50 @@ class NotificationControllerSpec extends BaseSpec, EitherValues {
       Helpers.contentType(result) shouldBe Some(MimeTypes.XML)
       XmlOps.normalize(resultXml) shouldBe XmlOps.normalize(notificationFailedErrorResponseXml)
     }
+
+    for (messageType, outcome, expectedCorrelationId) <- Seq(
+                                                           ("ACK", NotificationEvent.Outcome.Success, "correlation-id"),
+                                                           ("CD906C", NotificationEvent.Outcome.Failure, "correlation-id"),
+                                                           ("CD917C", NotificationEvent.Outcome.Failure, "correlation-id")
+                                                         )
+    do
+      s"send exactly one $outcome audit event for $messageType" in new Setup:
+        when(
+          mockService.sendNotification(
+            any[String],
+            any[String],
+            any[String],
+            any[NotificationStatus],
+            any[Option[List[NotificationError]]]
+          )(any[HeaderCarrier])
+        ).thenReturn(EitherT(Future.successful(Right(()))))
+
+        val xml: Elem =
+          <AESDigitalNotification xmlns="http://www.hmrc.gsi.gov.uk/eis">
+            <Header>
+              <messageRecipient>GB123456789000</messageRecipient>
+              <messageType>
+                {messageType}
+              </messageType>
+              <correlationIdentifier>correlation-id</correlationIdentifier>
+            </Header>
+            <Body>
+              <actionCode>1</actionCode>
+              <MRN>26GB123456789ABCDE1</MRN>
+            </Body>
+          </AESDigitalNotification>
+
+        val request = FakeRequest(POST, "/notifications")
+          .withBody(xml)
+          .withHeaders("x-correlation-id" -> "correlation-id", "Authorization" -> "Bearer test-token")
+
+        status(Helpers.call(controller.notification, request)) shouldBe NO_CONTENT
+
+        val captor = ArgumentCaptor.forClass(classOf[NotificationEvent])
+        verify(mockAuditService, times(1))
+          .sendAuditEvent(captor.capture())(any[HeaderCarrier], any[ExecutionContext])
+
+        captor.getValue.outcome       shouldBe outcome
+        captor.getValue.correlationId shouldBe expectedCorrelationId
   }
 }
