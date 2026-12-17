@@ -15,24 +15,22 @@
  */
 
 package uk.gov.hmrc.automatedexportsystemnotifications.services
-
-import org.mockito.ArgumentCaptor
-import org.mockito.ArgumentMatchers.any
-import org.mockito.Mockito.{verify, when}
+import org.mockito.ArgumentMatchers.{any, eq as eqTo}
+import org.mockito.Mockito.verify
 import org.scalatest.EitherValues
 import play.api.libs.json.Json
 import uk.gov.hmrc.automatedexportsystemnotifications.helpers.BaseSpec
 import uk.gov.hmrc.automatedexportsystemnotifications.utils.NotificationEvent
-import uk.gov.hmrc.http.HeaderCarrier
-import uk.gov.hmrc.play.audit.http.connector.AuditResult
-import uk.gov.hmrc.play.audit.model.ExtendedDataEvent
 
 import java.time.OffsetDateTime
-import scala.concurrent.{ExecutionContext, Future}
 
 class AuditingServiceSpec extends BaseSpec, EitherValues:
+
   trait Setup:
-    val auditingService: AuditingService = new AuditingService(mockAuditConnector)
+
+    val auditingService: AuditingService =
+      new AuditingService(mockAuditConnector)
+
     def notificationEvent(
       outcome: NotificationEvent.Outcome,
       errors:  List[String]
@@ -43,27 +41,22 @@ class AuditingServiceSpec extends BaseSpec, EitherValues:
         eori = "GB123456789000",
         mrn = "26GB123456789ABCDE1",
         dateCreated = OffsetDateTime.parse("2026-08-12T10:15:30Z"),
-        actionCode = Some(if outcome == NotificationEvent.Outcome.Success then 1 else 2),
+        actionCode = Some(
+          if outcome == NotificationEvent.Outcome.Success then 1 else 2
+        ),
         errors = errors
       )
 
   "AuditingService" - {
+
     "send a success event" in new Setup:
-      when(mockAuditConnector.sendExtendedEvent(any[ExtendedDataEvent])(any[HeaderCarrier], any[ExecutionContext]))
-        .thenReturn(Future.successful(AuditResult.Success))
 
-      val event = notificationEvent(NotificationEvent.Outcome.Success, Nil)
+      val event = notificationEvent(
+        NotificationEvent.Outcome.Success,
+        Nil
+      )
 
-      auditingService.sendAuditEvent(event).futureValue shouldBe AuditResult.Success
-
-      val captor = ArgumentCaptor.forClass(classOf[ExtendedDataEvent])
-      verify(mockAuditConnector).sendExtendedEvent(captor.capture())(any[HeaderCarrier], any[ExecutionContext])
-
-      val sent = captor.getValue
-      sent.auditSource   shouldBe "automated-export-system"
-      sent.auditProvider shouldBe Some("mdtp")
-      sent.auditType     shouldBe "IE507NotificationSuccess"
-      sent.detail        shouldBe Json.obj(
+      val expectedDetail = Json.obj(
         "correlationId" -> "corr-123",
         "eori"          -> "GB123456789000",
         "mrn"           -> "26GB123456789ABCDE1",
@@ -71,37 +64,60 @@ class AuditingServiceSpec extends BaseSpec, EitherValues:
         "actionCode"    -> 1
       )
 
+      auditingService.sendAuditEvent(event)
+
+      verify(mockAuditConnector)
+        .sendExplicitAudit(
+          eqTo("IE507NotificationSuccess"),
+          eqTo(expectedDetail)
+        )(any(), any())
+
     "send a failure event with errors" in new Setup:
-      when(mockAuditConnector.sendExtendedEvent(any[ExtendedDataEvent])(any[HeaderCarrier], any[ExecutionContext]))
-        .thenReturn(Future.successful(AuditResult.Success))
 
       val event = notificationEvent(
         NotificationEvent.Outcome.Failure,
         List("MISSING", "NOT_SUPPORTED_IN_POSITION")
       )
 
-      auditingService.sendAuditEvent(event).futureValue shouldBe AuditResult.Success
-
-      val captor = ArgumentCaptor.forClass(classOf[ExtendedDataEvent])
-      verify(mockAuditConnector).sendExtendedEvent(captor.capture())(any[HeaderCarrier], any[ExecutionContext])
-
-      val sent = captor.getValue
-      sent.auditType shouldBe "IE507NotificationFailure"
-      sent.detail    shouldBe Json.obj(
+      val expectedDetail = Json.obj(
         "correlationId" -> "corr-123",
         "eori"          -> "GB123456789000",
         "mrn"           -> "26GB123456789ABCDE1",
         "dateCreated"   -> "2026-08-12T10:15:30Z",
         "actionCode"    -> 2,
-        "errors"        -> Json.arr("MISSING", "NOT_SUPPORTED_IN_POSITION")
+        "errors"        -> Json.arr(
+          "MISSING",
+          "NOT_SUPPORTED_IN_POSITION"
+        )
       )
 
-    "return a connector failure" in new Setup:
-      val failure = AuditResult.Failure("Audit unavailable")
-      when(mockAuditConnector.sendExtendedEvent(any[ExtendedDataEvent])(any[HeaderCarrier], any[ExecutionContext]))
-        .thenReturn(Future.successful(failure))
+      auditingService.sendAuditEvent(event)
 
-      val event = notificationEvent(NotificationEvent.Outcome.Success, Nil)
+      verify(mockAuditConnector)
+        .sendExplicitAudit(
+          eqTo("IE507NotificationFailure"),
+          eqTo(expectedDetail)
+        )(any(), any())
 
-      auditingService.sendAuditEvent(event).futureValue shouldBe failure
+    "omit actionCode when it is not provided" in new Setup:
+
+      val event = notificationEvent(
+        NotificationEvent.Outcome.Success,
+        Nil
+      ).copy(actionCode = None)
+
+      val expectedDetail = Json.obj(
+        "correlationId" -> "corr-123",
+        "eori"          -> "GB123456789000",
+        "mrn"           -> "26GB123456789ABCDE1",
+        "dateCreated"   -> "2026-08-12T10:15:30Z"
+      )
+
+      auditingService.sendAuditEvent(event)
+
+      verify(mockAuditConnector)
+        .sendExplicitAudit(
+          eqTo("IE507NotificationSuccess"),
+          eqTo(expectedDetail)
+        )(any(), any())
   }

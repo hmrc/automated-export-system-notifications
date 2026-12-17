@@ -19,9 +19,9 @@ package uk.gov.hmrc.automatedexportsystemnotifications.utils
 import play.api.libs.json.{JsObject, Json}
 import uk.gov.hmrc.automatedexportsystemnotifications.models.aesRequest.NotificationPayload
 import uk.gov.hmrc.automatedexportsystemnotifications.models.requests.IncomingPayload
-import uk.gov.hmrc.play.audit.model.ExtendedDataEvent
 
 import java.time.OffsetDateTime
+import java.time.format.DateTimeFormatter
 
 final case class NotificationEvent(
   outcome:       NotificationEvent.Outcome,
@@ -32,6 +32,7 @@ final case class NotificationEvent(
   actionCode:    Option[Int],
   errors:        List[String]
 ) {
+
   def auditType: String = outcome match {
     case NotificationEvent.Outcome.Success => "IE507NotificationSuccess"
     case NotificationEvent.Outcome.Failure => "IE507NotificationFailure"
@@ -42,31 +43,33 @@ final case class NotificationEvent(
       "correlationId" -> correlationId,
       "eori"          -> eori,
       "mrn"           -> mrn,
-      "dateCreated"   -> dateCreated.toString
+      "dateCreated"   -> DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(dateCreated)
     )
 
-    val withActionCode = actionCode.fold(base)(code => base + ("actionCode" -> Json.toJson(code)))
+    val withActionCode = actionCode.fold(base) { code =>
+      base + ("actionCode" -> Json.toJson(code))
+    }
 
-    if errors.nonEmpty then withActionCode + ("errors" -> Json.toJson(errors))
-    else withActionCode
+    if (errors.nonEmpty)
+      withActionCode + ("errors" -> Json.toJson(errors))
+    else
+      withActionCode
   }
-
-  def toExtendedDataEvent: ExtendedDataEvent =
-    ExtendedDataEvent(
-      auditSource = "automated-export-system",
-      auditType = auditType,
-      auditProvider = Some("mdtp"),
-      detail = detail
-    )
 }
 
 object NotificationEvent {
+
   enum Outcome {
     case Success, Failure
   }
 
-  def from(payload: IncomingPayload, notification: NotificationPayload): NotificationEvent = {
+  def from(
+    payload:      IncomingPayload,
+    notification: NotificationPayload
+  ): NotificationEvent = {
+
     val errors = notification.errors.toList.flatten.map(_.code)
+
     val failed = payload match {
       case IncomingPayload.Ack(_) => errors.nonEmpty
       case _                      => true

@@ -17,15 +17,12 @@
 package uk.gov.hmrc.automatedexportsystemnotifications.controllers
 
 import cats.data.EitherT
-import ch.qos.logback.classic.{Level, Logger}
 import org.apache.pekko.actor.ActorSystem
 import org.apache.pekko.stream.Materializer
 import org.mockito.{ArgumentCaptor, ArgumentMatchers}
 import org.mockito.ArgumentMatchers.any
 import org.mockito.Mockito.*
 import org.scalatest.EitherValues
-import org.scalatest.concurrent.Eventually
-import org.slf4j.LoggerFactory
 import play.api.http.MimeTypes
 import play.api.mvc.{AnyContentAsEmpty, Result}
 import play.api.test.Helpers.*
@@ -38,14 +35,12 @@ import uk.gov.hmrc.automatedexportsystemnotifications.helpers.{BaseSpec, XmlOps}
 import uk.gov.hmrc.automatedexportsystemnotifications.models.aesRequest.*
 import uk.gov.hmrc.automatedexportsystemnotifications.utils.NotificationEvent
 import uk.gov.hmrc.http.HeaderCarrier
-import uk.gov.hmrc.play.audit.http.connector.AuditResult
-import uk.gov.hmrc.play.bootstrap.tools.LogCapturing
 
 import java.time.{Clock, Instant, ZoneOffset}
-import scala.concurrent.Future
+import scala.concurrent.{ExecutionContext, Future}
 import scala.xml.{Elem, NodeSeq}
 
-class NotificationControllerSpec extends BaseSpec, EitherValues, LogCapturing, Eventually {
+class NotificationControllerSpec extends BaseSpec, EitherValues {
 
   trait Setup:
     clearInvocations(mockService)
@@ -73,7 +68,6 @@ class NotificationControllerSpec extends BaseSpec, EitherValues, LogCapturing, E
     val requiredAuthorizationFilter: RequiredAuthorizationFilter[EisBearerTokenConfig] =
       RequiredAuthorizationFilter(eisBearerTokenConfig)
 
-    when(mockAuditService.sendAuditEvent(any[NotificationEvent])(any[HeaderCarrier])).thenReturn(Future.successful(AuditResult.Success))
     val controller: NotificationController =
       new NotificationController(
         cc,
@@ -98,8 +92,6 @@ class NotificationControllerSpec extends BaseSpec, EitherValues, LogCapturing, E
           any[Option[List[NotificationError]]]
         )(any[HeaderCarrier])
       ).thenReturn(EitherT(Future.successful(Right(()))))
-
-      when(mockAuditService.sendAuditEvent(any[NotificationEvent])(any[HeaderCarrier])).thenReturn(Future.successful(AuditResult.Success))
 
       val xml: Elem =
         <AESDigitalNotification xmlns="http://www.hmrc.gsi.gov.uk/eis">
@@ -549,56 +541,9 @@ class NotificationControllerSpec extends BaseSpec, EitherValues, LogCapturing, E
 
         val captor = ArgumentCaptor.forClass(classOf[NotificationEvent])
         verify(mockAuditService, times(1))
-          .sendAuditEvent(captor.capture())(any[HeaderCarrier])
+          .sendAuditEvent(captor.capture())(any[HeaderCarrier], any[ExecutionContext])
 
         captor.getValue.outcome       shouldBe outcome
         captor.getValue.correlationId shouldBe expectedCorrelationId
-
-    "return 204 and log when auditing fails" in new Setup:
-      val auditFailure = AuditResult.Failure("Audit unavailable")
-      when(mockAuditService.sendAuditEvent(any[NotificationEvent])(any[HeaderCarrier]))
-        .thenReturn(Future.successful(auditFailure))
-
-      when(
-        mockService.sendNotification(
-          any[String],
-          any[String],
-          any[String],
-          any[NotificationStatus],
-          any[Option[List[NotificationError]]]
-        )(any[HeaderCarrier])
-      ).thenReturn(EitherT(Future.successful(Right(()))))
-
-      val xml: Elem =
-        <AESDigitalNotification xmlns="http://www.hmrc.gsi.gov.uk/eis">
-                <Header>
-                  <messageRecipient>GB123456789000</messageRecipient>
-                  <messageType>ACK</messageType>
-                </Header>
-                <Body>
-                  <actionCode>1</actionCode>
-                  <MRN>26GB123456789ABCDE1</MRN>
-                </Body>
-              </AESDigitalNotification>
-
-      val request = FakeRequest(POST, "/notifications")
-        .withBody(xml)
-        .withHeaders("x-correlation-id" -> "header-corr", "Authorization" -> "Bearer test-token")
-
-      val logbackLogger =
-        LoggerFactory.getLogger(classOf[NotificationController]).asInstanceOf[Logger]
-
-      withCaptureOfLoggingFrom(logbackLogger) { logs =>
-        status(Helpers.call(controller.notification, request)) shouldBe NO_CONTENT
-        eventually {
-          logs.exists(event =>
-            event.getLevel == Level.WARN &&
-              event.getFormattedMessage.contains("Notification audit was not sent")
-          ) shouldBe true
-        }
-      }
-
-      verify(mockAuditService, times(1))
-        .sendAuditEvent(any[NotificationEvent])(any[HeaderCarrier])
   }
 }

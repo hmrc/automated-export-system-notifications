@@ -16,20 +16,17 @@
 
 package uk.gov.hmrc.automatedexportsystemnotifications.services
 
-import play.api.Logging
 import uk.gov.hmrc.automatedexportsystemnotifications.utils.NotificationEvent
 import uk.gov.hmrc.http.HeaderCarrier
-import uk.gov.hmrc.play.audit.http.connector.{AuditConnector, AuditResult}
+import uk.gov.hmrc.play.audit.http.connector.AuditConnector
 
 import javax.inject.Inject
-import scala.concurrent.{ExecutionContext, Future}
+import scala.concurrent.ExecutionContext
 
-class AuditingService @Inject() (auditConnector: AuditConnector)(implicit ec: ExecutionContext) extends Logging {
+class AuditingService @Inject() (auditConnector: AuditConnector) {
 
   def sendAuditEvent(
     event: NotificationEvent
-  )(implicit hc: HeaderCarrier): Future[AuditResult] = {
-    logger.warn(s"*********Sending Audit event ${event.toExtendedDataEvent}") // TODO: REMOVE THIS
-    auditConnector.sendExtendedEvent(event.toExtendedDataEvent)
-  }
+  )(implicit hc: HeaderCarrier, ec: ExecutionContext): Unit =
+    auditConnector.sendExplicitAudit(event.auditType, event.detail)
 }

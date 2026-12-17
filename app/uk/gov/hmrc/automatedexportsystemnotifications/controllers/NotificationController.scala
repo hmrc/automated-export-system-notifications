@@ -36,7 +36,6 @@ import uk.gov.hmrc.automatedexportsystemnotifications.responses.NotificationsErr
 import uk.gov.hmrc.automatedexportsystemnotifications.services.{AesService, AuditingService}
 import uk.gov.hmrc.automatedexportsystemnotifications.utils.NotificationEvent
 import uk.gov.hmrc.automatedexportsystemnotifications.validation.RequiredHeaderValidator
-import uk.gov.hmrc.play.audit.http.connector.AuditResult
 import uk.gov.hmrc.play.bootstrap.backend.controller.BackendController
 
 import java.time.{Clock, OffsetDateTime}
@@ -104,13 +103,7 @@ class NotificationController @Inject() (
               val notification = toNotification(payload, req.correlationId)
               val event        = NotificationEvent.from(payload, notification)
 
-              auditingService.sendAuditEvent(event).onComplete {
-                case scala.util.Success(AuditResult.Success) => ()
-                case scala.util.Success(result)              =>
-                  logger.warn(s"Notification audit was not sent: $result")
-                case scala.util.Failure(error) =>
-                  logger.error("Notification audit failed", error)
-              }
+              auditingService.sendAuditEvent(event)
 
               aesService.sendNotification(
                 correlationId = notification.correlationId,
