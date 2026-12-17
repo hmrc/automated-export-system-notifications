@@ -30,6 +30,7 @@ import uk.gov.hmrc.http.HeaderCarrier
 
 import java.time.{Clock, Instant, ZoneOffset}
 import scala.concurrent.Future
+import scala.xml.NodeSeq
 
 class AesServiceSpec extends BaseSpec, EitherValues {
 
@@ -57,7 +58,7 @@ class AesServiceSpec extends BaseSpec, EitherValues {
         .futureValue
 
       result shouldBe Right(())
-      verify(mockConnector, times(1)).send(any[String], any[String])(any[HeaderCarrier])
+      verify(mockConnector, times(1)).send(any[NodeSeq], any[String])(any[HeaderCarrier])
     }
 
     "return Left and not call connector when XML writer validation fails" in {
@@ -83,12 +84,12 @@ class AesServiceSpec extends BaseSpec, EitherValues {
           Helpers.INTERNAL_SERVER_ERROR
         )
 
-      verify(mockConnector, never()).send(any[String], any[String])(any[HeaderCarrier])
+      verify(mockConnector, never()).send(any[NodeSeq], any[String])(any[HeaderCarrier])
     }
 
     "propagate connector failure" in {
       val mockConnector = mock[AesConnector]
-      when(mockConnector.send(any[String], any[String])(any[HeaderCarrier]))
+      when(mockConnector.send(any[NodeSeq], any[String])(any[HeaderCarrier]))
         .thenReturn(EitherT(Future.successful(Left(ConnectorError.UnexpectedStatusError("POST", "", 400)))))
 
       val service = new AesService(mockConnector, fixedClock)
@@ -99,7 +100,16 @@ class AesServiceSpec extends BaseSpec, EitherValues {
           eori = "GB123456789000",
           mrn = "MRN123",
           status = NotificationStatus.Accepted,
-          errors = None
+          errors = Some(
+            List(
+              NotificationError(
+                code = "code",
+                description = Some("description"),
+                path = Some("path"),
+                originalValue = Some("originalValue")
+              )
+            )
+          )
         )
         .value
         .futureValue

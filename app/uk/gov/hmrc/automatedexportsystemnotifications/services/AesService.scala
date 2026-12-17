@@ -68,7 +68,7 @@ class AesService @Inject() (
 
       case Right(xmlElem) =>
         connector
-          .send(xmlElem.toString(), correlationId)
+          .send(xmlElem, correlationId)
           .leftMap(err =>
             AesServiceError.NotificationFailedError(
               s"Failed to send notification to AES",
