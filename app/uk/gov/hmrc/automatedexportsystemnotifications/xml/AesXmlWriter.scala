@@ -28,9 +28,9 @@ object AesNotificationWriter {
   def toXml(payload: NotificationPayload): Either[String, Elem] =
     validate(payload).map { _ =>
       <notification>
-        <correlationId>{payload.correlationId.toString}</correlationId>
-        <eori>{payload.eori.toString}</eori>
-        <mrn>{payload.mrn.toString}</mrn>
+        <correlationId>{payload.correlationId}</correlationId>
+        <eori>{payload.eori}</eori>
+        <mrn>{payload.mrn}</mrn>
         <dateCreated>{dtf.format(payload.dateCreated)}</dateCreated>
         <status>{payload.status.value.toString}</status>
         {
