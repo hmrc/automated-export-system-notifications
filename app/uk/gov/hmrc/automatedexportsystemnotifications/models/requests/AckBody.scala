@@ -17,10 +17,11 @@
 package uk.gov.hmrc.automatedexportsystemnotifications.models.requests
 
 case class AckBody(
-  MessageCode: String = "CC507C",
-  ActionCode:  Int,
-  MRN:         String,
-  eori:        String
+  MessageCode:   String = "CC507C",
+  ActionCode:    Int,
+  correlationId: String,
+  MRN:           String,
+  eori:          String
 )
 
 object AckBody {

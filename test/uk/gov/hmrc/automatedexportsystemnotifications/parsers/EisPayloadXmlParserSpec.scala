@@ -46,8 +46,8 @@ class EisPayloadXmlParserSpec extends BaseSpec {
       result shouldBe Right(
         IncomingPayload.Ack(
           AckBody(
-            MessageCode = "CC507C",
             ActionCode = 1,
+            correlationId = "f50929c4-39f5-4f33-8172-77a22588d",
             MRN = "26GB123456789ABCDE1",
             eori = "GB123456789000"
           )
@@ -77,8 +77,8 @@ class EisPayloadXmlParserSpec extends BaseSpec {
       result shouldBe Right(
         IncomingPayload.Ack(
           AckBody(
-            MessageCode = "CC507C",
             ActionCode = 1,
+            correlationId = "f50929c4-39f5-4f33-8172-77a22588d",
             MRN = "26GB123456789ABCDE1",
             eori = "GB123456789000"
           )
@@ -120,7 +120,7 @@ class EisPayloadXmlParserSpec extends BaseSpec {
       result shouldBe Right(
         IncomingPayload.IE906(
           IE906Body(
-            MessageCode = "CD906C",
+            correlationId = "f50929c4-39f5-4f33-8172-77a22588d",
             MRN = "26GB123456789ABCDE1",
             eori = "GB123456789000",
             FunctionalError = List(
@@ -148,17 +148,17 @@ class EisPayloadXmlParserSpec extends BaseSpec {
           |
           |    <Body>
           |        <MRN>26GB123456789ABCDE1</MRN>
-          |            <XmlError>
+          |            <XMLError>
           |            <errorPointer>xptr-1</errorPointer>
           |            <errorCode>300</errorCode>
           |            <errorText>ERRTXT1</errorText>
           |            <originalAttributeValue>orig-1</originalAttributeValue>
-          |          </XmlError>
-          |          <XmlError>
+          |          </XMLError>
+          |          <XMLError>
           |            <errorPointer>xptr-2</errorPointer>
           |            <errorCode>301</errorCode>
           |            <errorText>ERRTXT2</errorText>
-          |          </XmlError>
+          |          </XMLError>
           |  </Body>
           |</AESDigitalNotification>""".stripMargin
 

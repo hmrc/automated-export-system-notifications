@@ -23,6 +23,7 @@ import cats.syntax.all.toBifunctorOps
 import play.api.Logging
 import play.api.mvc.*
 import uk.gov.hmrc.automatedexportsystemnotifications.config.EisBearerTokenConfig
+import uk.gov.hmrc.automatedexportsystemnotifications.controllers.NotificationController.eitherTNotificationsServiceErrorWiden
 import uk.gov.hmrc.automatedexportsystemnotifications.controllers.actions.{CorrelatedPayloadActionRefiner, NotificationsXmlPayloadActionRefiner}
 import uk.gov.hmrc.automatedexportsystemnotifications.controllers.filters.{RequiredAuthorizationFilter, RequiredHeadersFilter}
 import uk.gov.hmrc.automatedexportsystemnotifications.errors.{ExpectedXmlBodyError, NotificationsServiceError, RequestError, XmlFailedReadError}
@@ -42,6 +43,7 @@ import java.time.{Clock, OffsetDateTime}
 import java.util.Locale
 import javax.inject.{Inject, Singleton}
 import scala.concurrent.{ExecutionContext, Future}
+import scala.language.implicitConversions
 import scala.util.matching.Regex
 import scala.xml.NodeSeq
 
@@ -58,10 +60,6 @@ class NotificationController @Inject() (
 )(implicit ec: ExecutionContext)
     extends BackendController(cc)
     with Logging:
-  import NotificationController.eitherTNotificationsServiceErrorWiden
-
-  import scala.language.implicitConversions
-
   private def isXmlContentType(request: RequestHeader): Boolean = {
     val applicationXmlRegex: Regex = "application/.*\\+xml.*".r
 
@@ -100,7 +98,7 @@ class NotificationController @Inject() (
         val result: EitherT[Future, NotificationsServiceError, Unit] =
           readNotificationXml(req.xml, req.correlationId)
             .flatMap { payload =>
-              val notification = toNotification(payload, req.correlationId)
+              val notification = toNotification(payload)
               val event        = NotificationEvent.from(payload, notification)
 
               auditingService.sendAuditEvent(event)
@@ -136,13 +134,13 @@ class NotificationController @Inject() (
       xmlFailedReadError
     }))
 
-  private def toNotification(in: IncomingPayload, correlationId: String): NotificationPayload = {
+  private def toNotification(in: IncomingPayload): NotificationPayload =
     val now = OffsetDateTime.now(clock)
 
     in match {
       case IncomingPayload.IE906(b) =>
         val payload = NotificationPayload(
-          correlationId = correlationId,
+          correlationId = b.correlationId,
           eori = b.eori,
           mrn = b.MRN,
           dateCreated = now,
@@ -156,13 +154,16 @@ class NotificationController @Inject() (
               originalValue = e.originalAttribute
             ))
         )
+
         val unifiedCodes: String =
           payload.errors
             .getOrElse(Nil)
             .map(_.code)
             .distinct
             .mkString(",")
-        logger.warn(s"Notification errors from EORI ${b.eori}, MRN ${b.MRN} with correlationId $correlationId:  $unifiedCodes")
+
+        logger.warn(s"Notification errors from EORI ${b.eori}, MRN ${b.MRN} with correlationId ${b.correlationId}:  $unifiedCodes")
+
         payload
 
       case IncomingPayload.IE917(b) =>
@@ -181,13 +182,16 @@ class NotificationController @Inject() (
               originalValue = e.originalAttribute
             ))
         )
+
         val unifiedCodes: String =
           payload.errors
             .getOrElse(Nil)
             .map(_.code)
             .distinct
             .mkString(",")
-        logger.warn(s"Notification errors from EORI ${b.eori}, MRN ${b.MRN} with correlationId $correlationId:  $unifiedCodes")
+
+        logger.warn(s"Notification errors from EORI ${b.eori}, MRN ${b.MRN} with correlationId ${b.correlationId}:  $unifiedCodes")
+
         payload
 
       case IncomingPayload.Ack(a) =>
@@ -196,10 +200,11 @@ class NotificationController @Inject() (
           case AckBody.ActionCodes.DIVERSION                  => NotificationStatus.Diversion
           case _                                              => NotificationStatus.Rejected
         }
-        NotificationPayload(correlationId, a.eori, a.MRN, now, status, None)
+        NotificationPayload(a.correlationId, a.eori, a.MRN, now, status, None)
 
     }
-  }
+  end toNotification
+end NotificationController
 
 object NotificationController:
   given eitherTNotificationsServiceErrorWiden[F[_]: Functor, A <: NotificationsServiceError, B]

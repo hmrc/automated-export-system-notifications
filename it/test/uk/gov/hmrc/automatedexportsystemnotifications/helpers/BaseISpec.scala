@@ -42,6 +42,8 @@ trait BaseISpec
     Map(
       "microservice.services.aes.host" -> wireMockHost,
       "microservice.services.aes.port" -> wireMockPort,
+      "auditing.consumer.baseUri.host" -> wireMockHost,
+      "auditing.consumer.baseUri.port" -> wireMockPort,
       "metrics.enabled"                -> "false"
     )
 

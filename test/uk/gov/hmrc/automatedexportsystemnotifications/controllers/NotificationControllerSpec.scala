@@ -19,9 +19,9 @@ package uk.gov.hmrc.automatedexportsystemnotifications.controllers
 import cats.data.EitherT
 import org.apache.pekko.actor.ActorSystem
 import org.apache.pekko.stream.Materializer
-import org.mockito.{ArgumentCaptor, ArgumentMatchers}
 import org.mockito.ArgumentMatchers.any
 import org.mockito.Mockito.*
+import org.mockito.{ArgumentCaptor, ArgumentMatchers}
 import org.scalatest.EitherValues
 import play.api.http.MimeTypes
 import play.api.mvc.{AnyContentAsEmpty, Result}
@@ -163,7 +163,7 @@ class NotificationControllerSpec extends BaseSpec, EitherValues {
 
       when(
         mockService.sendNotification(
-          ArgumentMatchers.eq("corr-123"),
+          ArgumentMatchers.eq("f50929c4-39f5-4f33-8172-77a22588d"),
           ArgumentMatchers.eq("GB123456789000"),
           ArgumentMatchers.eq("26GB123456789ABCDE1"),
           ArgumentMatchers.eq(NotificationStatus.Rejected),
@@ -218,23 +218,23 @@ class NotificationControllerSpec extends BaseSpec, EitherValues {
           <Body>
               <messageCode>CD917C</messageCode>
               <MRN>26GB123456789ABCDE1</MRN>
-              <XmlError>
+              <XMLError>
                 <errorPointer>Body.ExportOperation.MRN</errorPointer>
                 <errorCode>13</errorCode>
                 <errorText>reason-1</errorText>
                 <originalAttributeValue>26GB123</originalAttributeValue>
-              </XmlError>
-              <XmlError>
+              </XMLError>
+              <XMLError>
                 <errorPointer>Body.GoodsShipment.Consignment.ReferenceNumberUCRID</errorPointer>
                 <errorCode>15</errorCode>
                 <errorText>reason-2</errorText>
                 <originalAttributeValue>DUCR001</originalAttributeValue>
-              </XmlError>
-              <XmlError>
+              </XMLError>
+              <XMLError>
                 <errorPointer>Body.Unknown.Path</errorPointer>
                 <errorCode>12345</errorCode>
                 <errorText>reason-3</errorText>
-              </XmlError>
+              </XMLError>
             </Body>
           </AESDigitalNotification>
 
@@ -324,7 +324,7 @@ class NotificationControllerSpec extends BaseSpec, EitherValues {
       val invalidAuthorizationHeaderErrorResponseXml: Elem =
         <NotificationsErrorResponse>
           <status>401</status>
-          <message>Request Authorization header is invalid. Invalid header.</message>
+          <message>Request Authorization header is invalid. Invalid header</message>
         </NotificationsErrorResponse>
 
       Helpers.status(result)      shouldBe Helpers.UNAUTHORIZED
@@ -333,11 +333,12 @@ class NotificationControllerSpec extends BaseSpec, EitherValues {
     }
 
     "return 415 when xml payload is missing" in new Setup {
-      val request = FakeRequest(POST, "/notifications")
-        .withHeaders(
-          "Authorization"    -> "Bearer test-token",
-          "x-correlation-id" -> "correlationId"
-        )
+      val request: FakeRequest[AnyContentAsEmpty.type] =
+        FakeRequest(POST, "/notifications")
+          .withHeaders(
+            "Authorization"    -> "Bearer test-token",
+            "x-correlation-id" -> "correlationId"
+          )
 
       val result: Future[Result] = Helpers.call(controller.notification, request)
 
@@ -368,7 +369,7 @@ class NotificationControllerSpec extends BaseSpec, EitherValues {
       val resultContent: String  = Helpers.contentAsString(result)
       val resultXml:     NodeSeq = XmlOps.loadXmlFromString(resultContent).value
 
-      val expectedXmlBodyErrorXml: Elem =
+      val expectedXmlBodyErrorResponseXml: Elem =
         <NotificationsErrorResponse>
           <status>415</status>
           <message>The body of the request is not valid XML</message>
@@ -376,7 +377,7 @@ class NotificationControllerSpec extends BaseSpec, EitherValues {
 
       Helpers.status(result)      shouldBe Helpers.UNSUPPORTED_MEDIA_TYPE
       Helpers.contentType(result) shouldBe Some(MimeTypes.XML)
-      XmlOps.normalize(resultXml) shouldBe XmlOps.normalize(expectedXmlBodyErrorXml)
+      XmlOps.normalize(resultXml) shouldBe XmlOps.normalize(expectedXmlBodyErrorResponseXml)
     }
 
     "return 500 when service returns a 500 error" in new Setup {

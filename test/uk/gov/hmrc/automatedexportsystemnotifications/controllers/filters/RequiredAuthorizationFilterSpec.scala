@@ -98,7 +98,7 @@ class RequiredAuthorizationFilterSpec extends AnyFreeSpecLike, Matchers, EitherV
       val invalidAuthorizationHeaderXml: Elem =
         <NotificationsErrorResponse>
           <status>401</status>
-          <message>Request Authorization header is invalid. Invalid header. Incorrect format</message>
+          <message>Request Authorization header is invalid. Invalid header: incorrect format</message>
         </NotificationsErrorResponse>
 
       Helpers.status(result)      shouldBe Helpers.UNAUTHORIZED
@@ -120,7 +120,7 @@ class RequiredAuthorizationFilterSpec extends AnyFreeSpecLike, Matchers, EitherV
       val invalidAuthorizationHeaderXml: Elem =
         <NotificationsErrorResponse>
           <status>401</status>
-          <message>Request Authorization header is invalid. Invalid header.</message>
+          <message>Request Authorization header is invalid. Invalid header</message>
         </NotificationsErrorResponse>
 
       Helpers.status(result)      shouldBe Helpers.UNAUTHORIZED

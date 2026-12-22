@@ -19,11 +19,13 @@ package uk.gov.hmrc.automatedexportsystemnotifications.controllers
 import com.github.tomakehurst.wiremock.client.MappingBuilder
 import com.github.tomakehurst.wiremock.client.WireMock.*
 import org.apache.pekko.util.ByteString
+import play.api.http.MimeTypes
 import play.api.inject
 import play.api.inject.guice.GuiceableModule
-import play.api.mvc.Result
+import play.api.mvc.{AnyContentAsEmpty, Result}
+import play.api.test.Helpers.writeableOf_AnyContentAsEmpty
 import play.api.test.{FakeRequest, Helpers}
-import uk.gov.hmrc.automatedexportsystemnotifications.helpers.BaseISpec
+import uk.gov.hmrc.automatedexportsystemnotifications.helpers.{BaseISpec, XmlOps}
 import uk.gov.hmrc.automatedexportsystemnotifications.models.aesRequest.NotificationStatus
 
 import java.time.format.DateTimeFormatter
@@ -45,7 +47,7 @@ class NotificationControllerISpec extends BaseISpec:
 
     val eori: String = "eori"
     val mrn:  String = "mrn"
-
+    val notificationCorrelationId = "notification-correlationId"
     val notificationEndpoint: String = "/automated-export-system-notifications/notification"
 
     val ackNotificationXml: Elem =
@@ -54,9 +56,9 @@ class NotificationControllerISpec extends BaseISpec:
           <messageSender>NECA.XI</messageSender>
           <messageRecipient>{eori}</messageRecipient>
           <preparationDateTime>2026-07-21T10:00:00</preparationDateTime>
-          <messageIdentification>f50929c4-39f5-4f33-8172-77a22588d</messageIdentification>
+          <messageIdentification>{notificationCorrelationId}</messageIdentification>
           <messageType>ACK</messageType>
-          <correlationIdentifier>f50929c4-39f5-4f33-8172-77a22588d</correlationIdentifier>
+          <correlationIdentifier>{notificationCorrelationId}</correlationIdentifier>
         </Header>
         <Body>
           <messageCode>CC507C</messageCode>
@@ -71,9 +73,9 @@ class NotificationControllerISpec extends BaseISpec:
           <messageSender>NECA.XI</messageSender>
           <messageRecipient>{eori}</messageRecipient>
           <preparationDateTime>2026-07-21T10:00:00</preparationDateTime>
-          <messageIdentification>f50929c4-39f5-4f33-8172-77a22588d</messageIdentification>
+          <messageIdentification>{notificationCorrelationId}</messageIdentification>
           <messageType>CD906C</messageType>
-          <correlationIdentifier>f50929c4-39f5-4f33-8172-77a22588d</correlationIdentifier>
+          <correlationIdentifier>{notificationCorrelationId}</correlationIdentifier>
         </Header>
         <Body>
           <messageCode>CC507C</messageCode>
@@ -105,30 +107,30 @@ class NotificationControllerISpec extends BaseISpec:
           <messageSender>NECA.XI</messageSender>
           <messageRecipient>{eori}</messageRecipient>
           <preparationDateTime>2026-07-21T10:00:00</preparationDateTime>
-          <messageIdentification>f50929c4-39f5-4f33-8172-77a22588d</messageIdentification>
+          <messageIdentification>{notificationCorrelationId}</messageIdentification>
           <messageType>CD917C</messageType>
-          <correlationIdentifier>{correlationId}</correlationIdentifier>
+          <correlationIdentifier>{notificationCorrelationId}</correlationIdentifier>
         </Header>
         <Body>
           <messageCode>CD917C</messageCode>
           <MRN>{mrn}</MRN>
-          <XmlError>
+          <XMLError>
             <errorPointer>Body.ExportOperation.MRN</errorPointer>
             <errorCode>13</errorCode>
             <errorText>reason-1</errorText>
             <originalAttributeValue>26GB123</originalAttributeValue>
-          </XmlError>
-          <XmlError>
+          </XMLError>
+          <XMLError>
             <errorPointer>Body.GoodsShipment.Consignment.ReferenceNumberUCRID</errorPointer>
             <errorCode>15</errorCode>
             <errorText>reason-2</errorText>
             <originalAttributeValue>DUCR001</originalAttributeValue>
-          </XmlError>
-          <XmlError>
+          </XMLError>
+          <XMLError>
             <errorPointer>Body.Unknown.Path</errorPointer>
             <errorCode>12345</errorCode>
             <errorText>reason-3</errorText>
-          </XmlError>
+          </XMLError>
         </Body>
       </AESDigitalNotification>
     end ie917NotificationXml
@@ -164,7 +166,7 @@ class NotificationControllerISpec extends BaseISpec:
           "and the notification is sent successfully to AES" in {
             val notificationPayloadXml: Elem =
               <notification>
-                <correlationId>{TestData.correlationId}</correlationId>
+                <correlationId>{TestData.notificationCorrelationId}</correlationId>
                 <eori>{TestData.eori}</eori>
                 <mrn>{TestData.mrn}</mrn>
                 <dateCreated>{TestData.dateTime.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME)}</dateCreated>
@@ -200,7 +202,7 @@ class NotificationControllerISpec extends BaseISpec:
           "and the notification is sent successfully to AES" in {
             val notificationPayloadXml: Elem =
               <notification>
-                <correlationId>{TestData.correlationId}</correlationId>
+                <correlationId>{TestData.notificationCorrelationId}</correlationId>
                 <eori>{TestData.eori}</eori>
                 <mrn>{TestData.mrn}</mrn>
                 <dateCreated>{TestData.dateTime.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME)}</dateCreated>
@@ -253,7 +255,7 @@ class NotificationControllerISpec extends BaseISpec:
           "and the notification is sent successfully to AES" in {
             val notificationPayloadXml: Elem =
               <notification>
-                <correlationId>{TestData.correlationId}</correlationId>
+                <correlationId>{TestData.notificationCorrelationId}</correlationId>
                 <eori>{TestData.eori}</eori>
                 <mrn>{TestData.mrn}</mrn>
                 <dateCreated>{TestData.dateTime.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME)}</dateCreated>
@@ -299,6 +301,159 @@ class NotificationControllerISpec extends BaseISpec:
             Helpers.contentType(result)    shouldBe None
             Helpers.contentAsBytes(result) shouldBe ByteString.empty
           }
+        }
+      }
+
+      "and return a 400 response" - {
+
+        "when correlationId header is missing from the request" in {
+          val request: FakeRequest[NodeSeq] =
+            FakeRequest(Helpers.POST, TestData.notificationEndpoint)
+              .withHeaders(
+                Helpers.AUTHORIZATION -> TestData.eisBearerToken
+              )
+              .withBody(TestData.ie906NotificationXml)
+
+          val headerFailedValidationErrorResponseXml: Elem =
+            <NotificationsErrorResponse>
+              <status>400</status>
+              <message>Header validation failed</message>
+              <errors>
+                <error>
+                  <headerName>X-Correlation-Id</headerName>
+                  <message>Missing required header</message>
+                </error>
+              </errors>
+            </NotificationsErrorResponse>
+
+          val result:        Future[Result] = Helpers.route(app, request).value
+          val resultContent: String         = Helpers.contentAsString(result)
+          val resultXml:     NodeSeq        = XmlOps.loadXmlFromString(resultContent).value
+
+          Helpers.status(result)      shouldBe Helpers.BAD_REQUEST
+          Helpers.contentType(result) shouldBe Some(MimeTypes.XML)
+          XmlOps.normalize(resultXml) shouldBe XmlOps.normalize(headerFailedValidationErrorResponseXml)
+        }
+      }
+
+      "and return a 401 response" - {
+
+        "when authorization header is missing from the request" in {
+          val request: FakeRequest[NodeSeq] =
+            FakeRequest(Helpers.POST, TestData.notificationEndpoint)
+              .withHeaders(
+                "X-Correlation-Id"    -> TestData.correlationId,
+                Helpers.AUTHORIZATION -> "Non-bearer token"
+              )
+              .withBody(TestData.ie906NotificationXml)
+
+          val invalidAuthorizationHeaderErrorResponseXml: Elem =
+            <NotificationsErrorResponse>
+              <status>401</status>
+              <message>Request Authorization header is invalid. Invalid header: incorrect format</message>
+            </NotificationsErrorResponse>
+
+          val result:        Future[Result] = Helpers.route(app, request).value
+          val resultContent: String         = Helpers.contentAsString(result)
+          val resultXml:     NodeSeq        = XmlOps.loadXmlFromString(resultContent).value
+
+          Helpers.status(result)      shouldBe Helpers.UNAUTHORIZED
+          Helpers.contentType(result) shouldBe Some(MimeTypes.XML)
+          XmlOps.normalize(resultXml) shouldBe XmlOps.normalize(invalidAuthorizationHeaderErrorResponseXml)
+        }
+      }
+
+      "and return a 415 response" - {
+
+        "when XML payload is missing" in {
+          val request: FakeRequest[AnyContentAsEmpty.type] =
+            FakeRequest(Helpers.POST, TestData.notificationEndpoint)
+              .withHeaders(
+                "X-Correlation-Id"    -> TestData.correlationId,
+                Helpers.AUTHORIZATION -> TestData.eisBearerToken
+              )
+
+          val expectedXmlBodyErrorResponseXml: Elem =
+            <NotificationsErrorResponse>
+              <status>415</status>
+              <message>The body of the request is not valid XML</message>
+            </NotificationsErrorResponse>
+
+          val result:        Future[Result] = Helpers.route(app, request).value
+          val resultContent: String         = Helpers.contentAsString(result)
+          val resultXml:     NodeSeq        = XmlOps.loadXmlFromString(resultContent).value
+
+          Helpers.status(result)      shouldBe Helpers.UNSUPPORTED_MEDIA_TYPE
+          Helpers.contentType(result) shouldBe Some(MimeTypes.XML)
+          XmlOps.normalize(resultXml) shouldBe XmlOps.normalize(expectedXmlBodyErrorResponseXml)
+        }
+
+        "when payload is not valid XML" in {
+          val request: FakeRequest[String] =
+            FakeRequest(Helpers.POST, TestData.notificationEndpoint)
+              .withHeaders(
+                "X-Correlation-Id"    -> TestData.correlationId,
+                Helpers.AUTHORIZATION -> TestData.eisBearerToken
+              )
+              .withBody("non-xml-body")
+
+          val expectedXmlBodyErrorResponseXml: Elem =
+            <NotificationsErrorResponse>
+              <status>415</status>
+              <message>The body of the request is not valid XML</message>
+            </NotificationsErrorResponse>
+
+          val result:        Future[Result] = Helpers.route(app, request).value
+          val resultContent: String         = Helpers.contentAsString(result)
+          val resultXml:     NodeSeq        = XmlOps.loadXmlFromString(resultContent).value
+
+          Helpers.status(result)      shouldBe Helpers.UNSUPPORTED_MEDIA_TYPE
+          Helpers.contentType(result) shouldBe Some(MimeTypes.XML)
+          XmlOps.normalize(resultXml) shouldBe XmlOps.normalize(expectedXmlBodyErrorResponseXml)
+        }
+      }
+
+      "and return a 502 response" - {
+
+        "when AES returns an unknown status code" in {
+          val notificationPayloadXml: Elem =
+            <notification>
+              <correlationId>{TestData.notificationCorrelationId}</correlationId>
+              <eori>{TestData.eori}</eori>
+              <mrn>{TestData.mrn}</mrn>
+              <dateCreated>{TestData.dateTime.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME)}</dateCreated>
+              <status>{NotificationStatus.Accepted.value}</status>
+            </notification>
+
+          stubFor(
+            aesPostRequestMappingBuilder(notificationPayloadXml)
+              .willReturn(
+                aResponse()
+                  .withStatus(Helpers.IM_A_TEAPOT)
+              )
+          )
+
+          val request: FakeRequest[NodeSeq] =
+            FakeRequest(Helpers.POST, TestData.notificationEndpoint)
+              .withHeaders(
+                "X-Correlation-Id"    -> TestData.correlationId,
+                Helpers.AUTHORIZATION -> TestData.eisBearerToken
+              )
+              .withBody(TestData.ackNotificationXml)
+
+          val notificationFailedErrorResponseXml: Elem =
+            <NotificationsErrorResponse>
+              <status>502</status>
+              <message>Failed to send notification to AES</message>
+            </NotificationsErrorResponse>
+
+          val result:        Future[Result] = Helpers.route(app, request).value
+          val resultContent: String         = Helpers.contentAsString(result)
+          val resultXml:     NodeSeq        = XmlOps.loadXmlFromString(resultContent).value
+
+          Helpers.status(result)      shouldBe Helpers.BAD_GATEWAY
+          Helpers.contentType(result) shouldBe Some(MimeTypes.XML)
+          XmlOps.normalize(resultXml) shouldBe XmlOps.normalize(notificationFailedErrorResponseXml)
         }
       }
     }

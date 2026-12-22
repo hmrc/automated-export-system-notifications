@@ -51,7 +51,7 @@ class RequiredAuthorizationFilter[T <: BearerTokenConfig] @Inject() (bearerToken
         HeaderValidationError
           .InvalidHeader(
             HeaderNames.AUTHORIZATION,
-            reason = Some("Incorrect format")
+            reason = Some("incorrect format")
           )
           .invalidNel
     }
