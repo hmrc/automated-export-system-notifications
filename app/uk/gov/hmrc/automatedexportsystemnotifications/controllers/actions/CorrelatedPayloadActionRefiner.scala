@@ -18,6 +18,7 @@ package uk.gov.hmrc.automatedexportsystemnotifications.controllers.actions
 
 import play.api.Logging
 import play.api.mvc.*
+import play.mvc.Http.HeaderNames
 import uk.gov.hmrc.automatedexportsystemnotifications.controllers.actions.requests.{CorrelatedNotificationRequest, NotificationsXmlPayloadRequest}
 import uk.gov.hmrc.automatedexportsystemnotifications.errors.{MissingCorrelationIdHeader, RequestError}
 import uk.gov.hmrc.automatedexportsystemnotifications.models.http.CustomHeaderNames
@@ -37,7 +38,7 @@ class CorrelatedPayloadActionRefiner @Inject() ()(using protected val executionC
         case Some(value) =>
           val headersToLog: Seq[(String, String)] =
             request.headers.headers.filterNot { case (name, _) =>
-              name.equalsIgnoreCase("Authorization")
+              name.trim.equalsIgnoreCase(HeaderNames.AUTHORIZATION)
             }
 
           val payload: NodeSeq = request.xml

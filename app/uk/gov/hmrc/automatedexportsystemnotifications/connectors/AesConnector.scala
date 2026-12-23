@@ -19,7 +19,7 @@ package uk.gov.hmrc.automatedexportsystemnotifications.connectors
 import cats.data.EitherT
 import play.api.Logging
 import play.api.http.{ContentTypes, Status}
-import play.api.libs.ws.writeableOf_String
+import play.api.libs.ws.WSBodyWritables.writeableOf_NodeSeq
 import uk.gov.hmrc.automatedexportsystemnotifications.config.AppConfig
 import uk.gov.hmrc.automatedexportsystemnotifications.errors.ConnectorError
 import uk.gov.hmrc.http.HttpReads.Implicits.*
@@ -29,6 +29,7 @@ import uk.gov.hmrc.http.{HeaderCarrier, HttpReads, HttpResponse, StringContextOp
 import javax.inject.{Inject, Singleton}
 import scala.concurrent.{ExecutionContext, Future}
 import scala.util.control.NonFatal
+import scala.xml.NodeSeq
 
 @Singleton
 class AesConnector @Inject() (
@@ -40,12 +41,12 @@ class AesConnector @Inject() (
   private val endpoint  = appConfig.aesEndPoint
   private val authToken = appConfig.aesToken
 
-  def send(xml: String, correlationId: String)(implicit hc: HeaderCarrier): EitherT[Future, ConnectorError, Unit] =
+  def send(xml: NodeSeq, correlationId: String)(implicit hc: HeaderCarrier): EitherT[Future, ConnectorError, Unit] =
     EitherT(
       http
         .post(url"$endpoint")
         .setHeader(
-          "Authorization" -> authToken,
+          "Authorization" -> s"Bearer $authToken",
           "Content-Type"  -> ContentTypes.XML
         )
         .withBody(xml)

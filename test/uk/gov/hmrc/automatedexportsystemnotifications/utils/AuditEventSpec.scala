@@ -31,7 +31,7 @@ class AuditEventSpec extends BaseSpec:
 
   private def notification(errors: Option[List[NotificationError]]): NotificationPayload =
     NotificationPayload(
-      correlationId = "correlation-id",
+      correlationId = "correlationId",
       eori = eori,
       mrn = mrn,
       dateCreated = dateCreated,
@@ -42,10 +42,33 @@ class AuditEventSpec extends BaseSpec:
   private def error(code: String): NotificationError =
     NotificationError(code, None, None, None)
 
-  private val ack   = IncomingPayload.Ack(AckBody(ActionCode = 1, MRN = mrn, eori = eori))
-  private val ie906 = IncomingPayload.IE906(IE906Body(MRN = mrn, eori = eori, FunctionalError = Nil))
-  private val ie917 =
-    IncomingPayload.IE917(IE917Body(MRN = mrn, eori = eori, correlationId = "correlation-id", XmlError = Nil))
+  private val ack: IncomingPayload.Ack =
+    IncomingPayload.Ack(
+      AckBody(
+        ActionCode = 1,
+        MRN = mrn,
+        correlationId = "correlationId",
+        eori = eori
+      )
+    )
+
+  private val ie906: IncomingPayload.IE906 = IncomingPayload.IE906(
+    IE906Body(
+      MRN = mrn,
+      eori = eori,
+      correlationId = "correlationId",
+      FunctionalError = Nil
+    )
+  )
+  private val ie917: IncomingPayload.IE917 =
+    IncomingPayload.IE917(
+      IE917Body(
+        MRN = mrn,
+        eori = eori,
+        correlationId = "correlationId",
+        XmlError = Nil
+      )
+    )
 
   "NotificationEvent.from" - {
     "create a success event for an ACK without errors" in:
@@ -54,7 +77,7 @@ class AuditEventSpec extends BaseSpec:
       event.outcome   shouldBe NotificationEvent.Outcome.Success
       event.auditType shouldBe "IE507NotificationSuccess"
       event.detail    shouldBe Json.obj(
-        "correlationId" -> "correlation-id",
+        "correlationId" -> "correlationId",
         "eori"          -> eori,
         "mrn"           -> mrn,
         "dateCreated"   -> "2026-08-12T10:15:30Z",
@@ -77,7 +100,7 @@ class AuditEventSpec extends BaseSpec:
         event.outcome   shouldBe NotificationEvent.Outcome.Failure
         event.auditType shouldBe "IE507NotificationFailure"
         event.detail    shouldBe Json.obj(
-          "correlationId" -> "correlation-id",
+          "correlationId" -> "correlationId",
           "eori"          -> eori,
           "mrn"           -> mrn,
           "dateCreated"   -> "2026-08-12T10:15:30Z",

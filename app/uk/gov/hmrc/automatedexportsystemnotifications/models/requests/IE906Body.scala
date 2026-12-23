@@ -18,6 +18,7 @@ package uk.gov.hmrc.automatedexportsystemnotifications.models.requests
 
 case class IE906Body(
   MessageCode:     String = "CD906C",
+  correlationId:   String,
   MRN:             String,
   eori:            String,
   FunctionalError: List[FunctionalError]

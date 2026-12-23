@@ -58,7 +58,7 @@ enum HeaderValidationError(val headerName: String, val message: String) extends 
     reason:                  Option[String]
   ) extends HeaderValidationError(
         headerName,
-        (Seq(s"Invalid header.") ++ reason).mkString(" ")
+        (Seq(s"Invalid header") ++ reason).mkString(": ")
       )
 
 final case class HeaderFailedValidationError(errors: NonEmptyList[HeaderValidationError]) extends RequestError:

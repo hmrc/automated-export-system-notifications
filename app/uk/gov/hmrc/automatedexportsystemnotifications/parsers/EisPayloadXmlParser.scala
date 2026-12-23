@@ -45,18 +45,20 @@ object EisPayloadXmlParser extends Logging:
       actionCode <- Helpers.optionalText(body, "actionCode") match
                       case None    => Right(1)
                       case Some(s) => s.toIntOption.toRight(s"Field actionCode must be an Int, got: $s")
-      mrn    <- Helpers.requiredText(body, "MRN")
-      header <- Helpers.requiredNode(root, "Header")
-      eori   <- Helpers.requiredText(header, "messageRecipient")
-    yield AckBody(ActionCode = actionCode, MRN = mrn, eori = eori)
+      mrn           <- Helpers.requiredText(body, "MRN")
+      header        <- Helpers.requiredNode(root, "Header")
+      eori          <- Helpers.requiredText(header, "messageRecipient")
+      correlationId <- Helpers.requiredText(header, "correlationIdentifier")
+    yield AckBody(ActionCode = actionCode, MRN = mrn, correlationId = correlationId, eori = eori)
 
   private def parseIE906(root: NodeSeq, body: Node): Either[String, IE906Body] =
     for
-      mrn    <- Helpers.requiredText(body, "MRN")
-      header <- Helpers.requiredNode(root, "Header")
-      eori   <- Helpers.requiredText(header, "messageRecipient")
-      errors <- parseFunctionalErrors(body.child.collect { case n: Node if n.label == "FunctionalError" => n })
-    yield IE906Body(MRN = mrn, eori = eori, FunctionalError = errors)
+      mrn           <- Helpers.requiredText(body, "MRN")
+      header        <- Helpers.requiredNode(root, "Header")
+      eori          <- Helpers.requiredText(header, "messageRecipient")
+      correlationId <- Helpers.requiredText(header, "correlationIdentifier")
+      errors        <- parseFunctionalErrors(body \ "FunctionalError")
+    yield IE906Body(MRN = mrn, eori = eori, correlationId = correlationId, FunctionalError = errors)
 
   private def parseIE917(root: NodeSeq, body: Node): Either[String, IE917Body] =
     for
@@ -64,7 +66,7 @@ object EisPayloadXmlParser extends Logging:
       header        <- Helpers.requiredNode(root, "Header")
       eori          <- Helpers.requiredText(header, "messageRecipient")
       correlationId <- Helpers.requiredText(header, "correlationIdentifier")
-      errors        <- parseXmlErrors(body.child.collect { case n: Node if n.label == "XmlError" => n })
+      errors        <- parseXmlErrors(body \ "XMLError")
     yield IE917Body(MRN = mrn, eori = eori, correlationId = correlationId, XmlError = errors)
 
   private def parseFunctionalErrors(nodes: Seq[Node]): Either[String, List[FunctionalError]] =

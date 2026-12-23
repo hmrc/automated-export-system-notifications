@@ -29,6 +29,7 @@ class IncomingPayloadErrorTranslatorSpec extends BaseSpec:
         IE906Body(
           MRN = "mrn",
           eori = "eori",
+          correlationId = "correlationId",
           FunctionalError = List(
             FunctionalError(
               errorPointer = Some(" Body.ExportOperation.MRN "),
@@ -80,6 +81,7 @@ class IncomingPayloadErrorTranslatorSpec extends BaseSpec:
         IE906Body(
           MRN = "mrn",
           eori = "eori",
+          correlationId = "correlationId",
           FunctionalError = List(
             FunctionalError(
               errorPointer = Some("   "),
@@ -102,6 +104,7 @@ class IncomingPayloadErrorTranslatorSpec extends BaseSpec:
         IE906Body(
           MRN = "mrn",
           eori = "eori",
+          correlationId = "correlationId",
           FunctionalError = List(
             FunctionalError(
               errorPointer = None,
@@ -120,7 +123,7 @@ class IncomingPayloadErrorTranslatorSpec extends BaseSpec:
     }
 
     "return empty list for non-error payloads (e.g. Ack)" in {
-      val payload = IncomingPayload.Ack(AckBody(ActionCode = 1, MRN = "mrn", eori = "eori"))
+      val payload = IncomingPayload.Ack(AckBody(ActionCode = 1, correlationId = "correlationId", MRN = "mrn", eori = "eori"))
 
       IncomingPayloadErrorTranslator.toUnifiedErrors(payload) shouldBe Nil
     }
