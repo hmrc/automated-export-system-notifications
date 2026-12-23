@@ -59,7 +59,7 @@ class AesConnectorSpec extends BaseISpec, LogCapturing:
         "when the AES endpoint returns a 204 response with no content" in {
           val xml: Elem = <xml></xml>
 
-          stubFor(
+          wireMockServer.stubFor(
             aesPostRequestMappingBuilder(xml)
               .willReturn(
                 aResponse()
@@ -82,7 +82,7 @@ class AesConnectorSpec extends BaseISpec, LogCapturing:
         "when the AES endpoint returns a response with a non-204 status" in {
           val xml: Elem = <xml></xml>
 
-          stubFor(
+          wireMockServer.stubFor(
             aesPostRequestMappingBuilder(xml)
               .willReturn(
                 aResponse()

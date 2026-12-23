@@ -173,7 +173,7 @@ class NotificationControllerISpec extends BaseISpec:
                 <status>{NotificationStatus.Accepted.value}</status>
               </notification>
 
-            stubFor(
+            wireMockServer.stubFor(
               aesPostRequestMappingBuilder(notificationPayloadXml)
                 .willReturn(
                   aResponse()
@@ -226,7 +226,7 @@ class NotificationControllerISpec extends BaseISpec:
                 </errors>
               </notification>
 
-            stubFor(
+            wireMockServer.stubFor(
               aesPostRequestMappingBuilder(notificationPayloadXml)
                 .willReturn(
                   aResponse()
@@ -279,7 +279,7 @@ class NotificationControllerISpec extends BaseISpec:
                 </errors>
               </notification>
 
-            stubFor(
+            wireMockServer.stubFor(
               aesPostRequestMappingBuilder(notificationPayloadXml)
                 .willReturn(
                   aResponse()
@@ -425,7 +425,7 @@ class NotificationControllerISpec extends BaseISpec:
               <status>{NotificationStatus.Accepted.value}</status>
             </notification>
 
-          stubFor(
+          wireMockServer.stubFor(
             aesPostRequestMappingBuilder(notificationPayloadXml)
               .willReturn(
                 aResponse()
